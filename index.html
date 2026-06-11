@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TTC Tracker — My Commute</title>
+<meta name="theme-color" content="#1A0D0C">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TTC Tracker">
+<style>
+  :root{
+    --red:#DA251D; --red-dk:#A81B15; --board:#1A0D0C; --board-line:#3A2220;
+    --led:#FFD9D6; --amber:#F8C300; --bg:#F0EEED; --card:#FFF;
+    --ink:#211514; --sub:#6B5E5C; --line:#E3DCDB; --green:#00923F;
+    --mono:"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{background:var(--board);font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:var(--ink)}
+  #app{max-width:460px;margin:0 auto;background:var(--bg);min-height:100vh;padding-bottom:max(32px, env(safe-area-inset-bottom))}
+  .board{background:var(--board);padding:calc(14px + env(safe-area-inset-top)) 18px 22px;border-bottom:4px solid var(--lineColor,#F8C300)}
+  .row{display:flex;justify-content:space-between;align-items:center}
+  .ttcbadge{background:var(--red);color:#fff;font-weight:800;font-size:13px;padding:3px 8px;border-radius:3px;letter-spacing:1px}
+  select.dark{appearance:none;-webkit-appearance:none;background:#2A1715;color:#F2DBD8;border:1px solid var(--board-line);border-radius:8px;font-weight:700;font-family:inherit;cursor:pointer}
+  select.lineSel{font-size:12.5px;letter-spacing:.5px;padding:6px 24px 6px 10px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23997B77'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
+  .routebar{display:flex;gap:8px;margin-top:13px}
+  .routebar .fld{flex:1;display:flex;flex-direction:column;gap:3px}
+  .routebar label{color:#997B77;font-size:9.5px;letter-spacing:1.5px;font-weight:700}
+  select.stnSel{font-size:13px;padding:8px 24px 8px 10px;width:100%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23997B77'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
+  .live{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:2px;font-weight:700}
+  .dot{width:7px;height:7px;border-radius:99px;animation:pulse 1.6s infinite}
+  .eyebrow{color:#997B77;font-size:11px;letter-spacing:1.5px}
+  .clock{font-family:var(--mono);color:var(--led);font-size:32px;font-weight:600;letter-spacing:1px;font-variant-numeric:tabular-nums;text-shadow:0 0 14px rgba(255,217,214,.3)}
+  .dir{color:#F5E8E6;font-size:15px;font-weight:700}
+  .hero{margin-top:15px;border-top:1px solid var(--board-line);padding-top:13px}
+  .count{font-family:var(--mono);color:var(--amber);font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(248,195,0,.4)}
+  .heroline{color:#F5E8E6;font-size:14px;margin-top:2px}
+  .heropos{font-size:13px;margin-top:5px;font-family:var(--mono);color:#C9A6A2}
+  .strip{position:relative;height:34px;margin-top:16px}
+  .track{position:absolute;top:15px;left:0;right:0;border-top:3px solid var(--lineColor,#F8C300);opacity:.85;border-radius:2px}
+  .stn{position:absolute;top:11px;transform:translateX(-50%)}
+  .stnlabels{display:flex;justify-content:space-between;margin-top:2px}
+  .stnlabels span{font-size:8.5px;letter-spacing:.5px;text-align:center;overflow:hidden}
+  .train{position:absolute;transform:translateX(-50%);transition:left 1s linear;top:1px}
+  .train i{display:block;width:15px;height:15px;border-radius:99px;background:var(--amber);border:2.5px solid #1A0D0C;outline:1.5px solid var(--amber);animation:glow 2s infinite}
+  .heronote{color:#C9A6A2;font-size:10.5px;text-align:center;margin-top:6px;font-family:var(--mono)}
+  .tabs{display:flex;gap:8px;padding:14px 16px 4px}
+  .tabs button{flex:1;padding:11px 6px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;transition:all .15s;font-family:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tab-on{border:1.5px solid var(--red);background:var(--red);color:#fff}
+  .tab-off{border:1.5px solid var(--line);background:var(--card);color:var(--sub)}
+  .list{padding:10px 16px 0;display:flex;flex-direction:column;gap:9px}
+  .listhead{display:flex;justify-content:space-between;align-items:center;padding:2px 2px 0}
+  .listhead .l{font-size:11px;letter-spacing:1.5px;color:var(--sub);font-weight:700}
+  .listhead .r{font-size:11px;color:var(--sub)}
+  .trip{background:var(--card);border-radius:14px;padding:13px 14px;cursor:pointer;border:1px solid var(--line);box-shadow:0 1px 3px rgba(33,21,20,.05);transition:border-color .15s}
+  .trip.next{border:1.5px solid var(--red);box-shadow:0 4px 16px rgba(218,37,29,.12)}
+  .trip.open{border:1.5px solid var(--amber);box-shadow:0 4px 16px rgba(218,37,29,.12)}
+  .t-time{font-family:var(--mono);font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .t-time small{font-size:11px;color:var(--sub);margin-left:3px;font-weight:600}
+  .t-sub{font-size:10.5px;color:var(--sub);font-weight:600;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip{font-size:9.5px;font-weight:800;letter-spacing:1px;padding:4px 8px;border-radius:99px;white-space:nowrap}
+  .caret{color:var(--sub);font-size:12px;transition:transform .15s;display:inline-block}
+  .caret.r{transform:rotate(90deg)}
+  .t-foot{display:flex;justify-content:space-between;align-items:center;margin-top:9px;padding-top:9px;border-top:1px solid var(--bg);font-size:12px;gap:8px}
+  .t-foot .pos{font-family:var(--mono);font-weight:600;text-align:right}
+  .tl{margin-top:12px;padding-top:12px;border-top:1px solid var(--bg)}
+  .tl-row{display:flex;align-items:center;gap:12px}
+  .tl-dotcol{width:16px;display:flex;justify-content:center}
+  .tl-name{flex:1;display:flex;justify-content:space-between;align-items:baseline}
+  .tl-conn{display:flex;align-items:stretch;gap:12px;min-height:14px}
+  .tl-here{display:flex;align-items:center;gap:7px}
+  .tl-here b{font-size:11.5px;font-weight:800;color:#8A6510;letter-spacing:.3px}
+  .footer{padding:18px 16px 0}
+  .gtbtn{display:block;text-align:center;background:var(--red);color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:13px;border-radius:12px}
+  .previews{margin-top:12px;display:flex;justify-content:center;gap:8px;align-items:center;flex-wrap:wrap}
+  .disclaimer{font-size:10.5px;color:var(--sub);text-align:center;line-height:1.5;margin-top:10px;padding-bottom:8px}
+  .empty{color:#E8CFCB;font-size:14px}
+  .notice{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:13px;color:var(--sub);text-align:center}
+  .pastbtn{border:1px dashed var(--line);background:transparent;color:var(--sub);font-size:12px;font-weight:700;padding:9px;border-radius:10px;cursor:pointer;font-family:inherit}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  @keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(248,195,0,.55)}70%{box-shadow:0 0 0 9px rgba(248,195,0,0)}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  button:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+// ════════ TTC SUBWAY NETWORK ════════
+// Stations in line order. [name, NTAS station id, minutes from previous station]
+// Direction letters: fwd = travelling toward the LAST station in the list.
+const LINES={
+ "1":{name:"Line 1 Yonge–University",color:"#F8C300",fwdTerm:"Finch",backTerm:"Vaughan",
+  st:[["Vaughan Metropolitan Centre",3361,0],["Highway 407",3362,3],["Pioneer Village",3363,3],["York University",3364,2],["Finch West",3365,3],["Downsview Park",3366,2],["Sheppard West",1,2],["Wilson",2,2],["Yorkdale",3,2],["Lawrence West",4,2],["Glencairn",5,2],["Cedarvale",6,2],["St Clair West",7,3],["Dupont",8,2],["Spadina",9,2],["St George",10,1],["Museum",11,1],["Queen's Park",12,1],["St Patrick",13,1],["Osgoode",14,1],["St Andrew",15,1],["Union",16,2],["King",17,2],["Queen",18,1],["Dundas",19,1],["College",20,1],["Wellesley",21,1],["Bloor–Yonge",22,2],["Rosedale",23,2],["Summerhill",24,2],["St Clair",25,2],["Davisville",26,2],["Eglinton",27,2],["Lawrence",28,3],["York Mills",29,2],["Sheppard–Yonge",30,2],["North York Centre",31,1],["Finch",32,2]],
+  unionIdx:21},
+ "2":{name:"Line 2 Bloor–Danforth",color:"#00923F",fwdTerm:"Kennedy",backTerm:"Kipling",
+  st:[["Kipling",33,0],["Islington",34,2],["Royal York",35,2],["Old Mill",36,2],["Jane",37,2],["Runnymede",38,1],["High Park",39,1],["Keele",40,1],["Dundas West",41,2],["Lansdowne",42,1],["Dufferin",43,1],["Ossington",44,2],["Christie",45,1],["Bathurst",46,2],["Spadina",47,1],["St George",48,1],["Bay",49,1],["Bloor–Yonge",50,1],["Sherbourne",51,2],["Castle Frank",52,2],["Broadview",53,2],["Chester",54,1],["Pape",55,1],["Donlands",56,1],["Greenwood",57,1],["Coxwell",58,1],["Woodbine",59,2],["Main Street",60,2],["Victoria Park",61,2],["Warden",62,2],["Kennedy",63,3]]},
+ "4":{name:"Line 4 Sheppard",color:"#A21A68",fwdTerm:"Don Mills",backTerm:"Sheppard–Yonge",
+  st:[["Sheppard–Yonge",64,0],["Bayview",65,2],["Bessarion",66,1],["Leslie",67,1],["Don Mills",68,2]]},
+};
+
+// ════════ CONFIG — persists across launches ════════
+const DEFAULT_CFG={line:"1",home:16,dest:22}; // Union → Bloor–Yonge starter
+let CFG=DEFAULT_CFG;
+try{const c=JSON.parse(localStorage.getItem("ttc_cfg")||"null");if(c&&LINES[c.line])CFG={...DEFAULT_CFG,...c}}catch(e){}
+function saveCfg(){try{localStorage.setItem("ttc_cfg",JSON.stringify(CFG))}catch(e){}}
+const line=()=>LINES[CFG.line];
+const stIdx=id=>line().st.findIndex(s=>s[1]===id);
+function ensureCfgValid(){
+  const st=line().st;
+  if(stIdx(CFG.home)<0)CFG.home=st[0][1];
+  if(stIdx(CFG.dest)<0||CFG.dest===CFG.home)CFG.dest=st[st.length-1][1]===CFG.home?st[0][1]:st[st.length-1][1];
+}
+ensureCfgValid();
+const nameOf=id=>{const s=line().st[stIdx(id)];return s?s[0]:""};
+
+// cumulative travel minutes along the line
+function cumMin(){const c=[0];const st=line().st;for(let i=1;i<st.length;i++)c.push(c[i-1]+st[i][2]);return c}
+function travelMin(aId,bId){const c=cumMin();return Math.abs(c[stIdx(bId)]-c[stIdx(aId)])}
+// direction letter for travelling home→dest from a given origin
+function dirInfo(fromId,toId){
+  const L=line(),fi=stIdx(fromId),ti=stIdx(toId);
+  const fwd=ti>fi;
+  let letter;
+  if(CFG.line==="1"){const u=L.unionIdx;letter=fwd?(fi<u?"S":"N"):(fi<=u?"N":"S")}
+  else letter=fwd?"E":"W";
+  return {fwd,letter,term:fwd?L.fwdTerm:L.backTerm};
+}
+
+// ════════ LIVE DATA — TTC NTAS (next train arrival) ════════
+const NTAS=id=>`https://ntas.ttc.ca/api/ntas/get-next-train-time/${id}`;
+const PROXIES=["","https://corsproxy.io/?url=","https://api.allorigins.win/raw?url="];
+let proxyIdx=0;try{proxyIdx=Math.min(2,parseInt(localStorage.getItem("ttc_proxy")||"0")||0)}catch(e){}
+const LIVE={ok:false,updated:0,arrivals:[],err:"connecting…",stationId:null};
+
+async function fetchJson(url){
+  const tried=new Set();
+  for(const p of [proxyIdx,0,1,2]){
+    if(tried.has(p))continue;tried.add(p);
+    try{
+      const u=PROXIES[p]?PROXIES[p]+encodeURIComponent(url):url;
+      const ctrl=new AbortController();const tm=setTimeout(()=>ctrl.abort(),8000);
+      const r=await fetch(u,{cache:"no-store",signal:ctrl.signal});
+      clearTimeout(tm);
+      if(!r.ok)throw new Error("http "+r.status);
+      const j=await r.json();
+      proxyIdx=p;try{localStorage.setItem("ttc_proxy",String(p))}catch(e){}
+      return j;
+    }catch(e){}
+  }
+  throw new Error("unreachable");
+}
+
+// Defensive NTAS parser — harvest anything that looks like a prediction
+function parseNtas(j){
+  const out=[];
+  (function walk(o){
+    if(!o||typeof o!=="object")return;
+    if(Array.isArray(o)){o.forEach(walk);return}
+    // minutes-like field
+    let mins=null;
+    for(const k of ["timeInt","nextTrainMinutes","minutes","timeToArrival","arrivalTime","time"]){
+      if(o[k]!==undefined&&isFinite(+o[k])&&+o[k]>=0&&+o[k]<120){mins=+o[k];break}
+    }
+    if(mins===null&&typeof o.timeString==="string"){const m=o.timeString.match(/(\d+)\s*min/i);if(m)mins=+m[1]}
+    // direction-like field
+    let dirStr="";
+    for(const k of ["trainDirection","directionText","direction","heading","destination","destinationName","stationDirectionText","trainMessage","departureText"]){
+      if(typeof o[k]==="string")dirStr+=" "+o[k];
+    }
+    if(mins!==null&&(dirStr||o.stationId!==undefined)){
+      out.push({mins,dirStr:dirStr.toLowerCase()});
+    }
+    for(const k in o)walk(o[k]);
+  })(j);
+  return out;
+}
+
+function matchDirection(arrivals,info){
+  const term=info.term.toLowerCase().split(/[–\s]/)[0]; // first word of terminal name
+  const letter=info.letter.toLowerCase();
+  const fullWord={n:"north",s:"south",e:"east",w:"west"}[letter];
+  // 1st: terminal-name match; 2nd: compass match; 3rd: everything (single-direction stations)
+  let f=arrivals.filter(a=>a.dirStr.includes(term));
+  if(!f.length)f=arrivals.filter(a=>a.dirStr.includes(fullWord));
+  if(!f.length&&arrivals.length&&arrivals.every(a=>!a.dirStr.trim()))f=arrivals;
+  const uniq=[...new Set(f.map(a=>Math.round(a.mins)))].sort((a,b)=>a-b);
+  return uniq.slice(0,6);
+}
+
+async function refreshLive(force){
+  if(typeof navigator!=="undefined"&&navigator.onLine===false){LIVE.ok=false;LIVE.err="offline";render();return}
+  const fromId=currentFrom();
+  try{
+    const j=await fetchJson(NTAS(fromId));
+    const all=parseNtas(j);
+    LIVE.stationId=fromId;
+    LIVE.raw=all;
+    if(all.length){LIVE.ok=true;LIVE.updated=Date.now();LIVE.err="";}
+    else{LIVE.ok=false;LIVE.err="no predictions returned";}
+  }catch(e){LIVE.ok=false;LIVE.err="NTAS unreachable";}
+  render();
+}
+
+// ════════ helpers ════════
+const pad=n=>String(n).padStart(2,"0");
+const fmt12=m=>{const h=Math.floor(m/60)%24,mm=Math.round(m%60);return `${h%12===0?12:h%12}:${pad(mm)}`};
+const ampm=m=>Math.floor(m/60)%24<12?"AM":"PM";
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const S={override:null,openId:null};
+const app=document.getElementById("app");
+function currentMode(){
+  const d=new Date();const now=d.getHours()*60+d.getMinutes();
+  return S.override||(now<720?"OUT":"BACK");
+}
+function currentFrom(){return currentMode()==="OUT"?CFG.home:CFG.dest}
+function currentTo(){return currentMode()==="OUT"?CFG.dest:CFG.home}
+
+// typical headway when live data is unavailable
+function headwayNote(){
+  const d=new Date();const h=d.getHours();
+  if(h>=1&&h<6)return CFG.line==="1"||CFG.line==="2"?"Subway closed (≈2 AM–6 AM). Blue Night buses run on Yonge/Bloor.":"Line 4 closed overnight.";
+  const rush=(h>=7&&h<10)||(h>=16&&h<19);
+  return `Typical headway: every ${CFG.line==="4"?"5–6":rush?"2–4":"4–6"} min. Live feed unavailable — showing service pattern only.`;
+}
+
+function render(){
+  const d=new Date();
+  const nowMin=d.getHours()*60+d.getMinutes()+d.getSeconds()/60;
+  const mode=currentMode();
+  const fromId=currentFrom(),toId=currentTo();
+  const info=dirInfo(fromId,toId);
+  const tmin=travelMin(fromId,toId);
+  const L=line();
+
+  // refetch if the origin station changed since last fetch
+  if(LIVE.stationId!==null&&LIVE.stationId!==fromId){LIVE.ok=false;LIVE.err="connecting…";LIVE.stationId=fromId;refreshLive()}
+
+  const mins=LIVE.ok?matchDirection(LIVE.raw||[],info):[];
+  const liveAge=Math.round((Date.now()-LIVE.updated)/1000);
+  const stale=LIVE.ok&&liveAge>90;
+
+  let pill,pillColor;
+  if(LIVE.ok&&!stale){pill=`LIVE · ${liveAge<5?"now":liveAge+"s"}`;pillColor="#4ADE80"}
+  else if(LIVE.ok){pill="STALE";pillColor="var(--amber)"}
+  else{pill="OFFLINE";pillColor="#E8884B"}
+
+  const clock=d.toLocaleTimeString("en-CA",{hour:"numeric",minute:"2-digit",second:"2-digit"});
+  const date=d.toLocaleDateString("en-CA",{weekday:"long",month:"long",day:"numeric"}).toUpperCase();
+
+  // corridor between home & dest
+  const a=stIdx(fromId),b=stIdx(toId);
+  const lo=Math.min(a,b),hi=Math.max(a,b);
+  const corridor=L.st.slice(lo,hi+1);
+  const cAll=cumMin();
+  const cSlice=corridor.map((_,i)=>cAll[lo+i]-cAll[lo]);
+  const span=cSlice[cSlice.length-1]||1;
+  const originFrac=a<b?0:1, dirSign=a<b?1:-1;
+
+  // place incoming trains on the strip: a train N min away sits N travel-minutes "behind" the origin
+  const dots=[];
+  if(LIVE.ok&&!stale){
+    for(const m of mins){
+      // distance back from origin along the corridor (only render if it falls inside the visible slice)
+      const posMin=(a<b?0:span)-dirSign*m;
+      if(posMin>=-0.5&&posMin<=span+0.5){
+        dots.push({frac:Math.max(0,Math.min(1,posMin/span)),m});
+      }
+    }
+  }
+
+  const nextM=mins.length?mins[0]:null;
+  const arriveAtDest=m=>fmt12(nowMin+m+tmin)+" "+ampm(nowMin+m+tmin);
+
+  let heroHtml;
+  if(LIVE.ok&&nextM!==null){
+    heroHtml=`
+      <div class="eyebrow">NEXT TRAIN AT ${esc(nameOf(fromId)).toUpperCase()} · ${info.letter==="N"?"NORTHBOUND":info.letter==="S"?"SOUTHBOUND":info.letter==="E"?"EASTBOUND":"WESTBOUND"} TO ${esc(info.term).toUpperCase()}</div>
+      <div style="display:flex;align-items:baseline;gap:12px;margin-top:4px;flex-wrap:wrap">
+        <span class="count">${nextM<1?"NOW":nextM+"<span style='font-size:20px'> min</span>"}</span>
+      </div>
+      <div class="heroline">Ride ≈${tmin} min · Arrive ${esc(nameOf(toId))} <b>≈${arriveAtDest(nextM)}</b></div>
+      ${mins.length>1?`<div class="heropos">then ${mins.slice(1,4).map(m=>m+" min").join(" · ")}</div>`:""}`;
+  }else if(LIVE.ok){
+    heroHtml=`<div class="empty">No ${info.letter==="N"?"northbound":info.letter==="S"?"southbound":info.letter==="E"?"eastbound":"westbound"} predictions at ${esc(nameOf(fromId))} right now.</div>`;
+  }else{
+    heroHtml=`<div class="empty">${esc(headwayNote())} <span data-action="retry" style="text-decoration:underline;cursor:pointer">Retry</span></div>`;
+  }
+
+  const stripHtml=`
+    <div class="strip">
+      <div class="track"></div>
+      ${corridor.map((s,i)=>{
+        const left=(cSlice[i]/span)*100;
+        const home=s[1]===CFG.home,org=s[1]===fromId;
+        const size=home||org?10:7;
+        return `<div class="stn" style="left:${left}%"><div style="width:${size}px;height:${size}px;border-radius:99px;background:${home?"var(--amber)":org?"#fff":"#1A0D0C"};border:2px solid ${home?"var(--amber)":"#fff"};${home||org?"margin-top:-1.5px":""}"></div></div>`;
+      }).join("")}
+      ${dots.map(t=>`<div class="train" style="left:${t.frac*100}%"><i></i></div>`).join("")}
+    </div>
+    <div class="stnlabels">
+      ${corridor.map(s=>{
+        const home=s[1]===CFG.home,org=s[1]===fromId;
+        return `<span style="width:${100/corridor.length}%;font-weight:${home||org?800:500};color:${home?"var(--amber)":org?"#F5E8E6":"#8A6F6C"}">${esc(s[0]).toUpperCase().slice(0,corridor.length>9?3:corridor.length>5?5:9)}</span>`;
+      }).join("")}
+    </div>
+    ${dots.length?`<div class="heronote">● ${dots.length} train${dots.length>1?"s":""} approaching ${esc(nameOf(fromId))} (position estimated from arrival time)</div>`:""}`;
+
+  // upcoming-trains list (each prediction = one card)
+  const rows=(LIVE.ok?mins:[]).map((m,idx)=>{
+    const open=S.openId===idx;
+    const depMin=nowMin+m, arrMin=depMin+tmin;
+    // estimated current position back along the line
+    let tl="";
+    if(open){
+      tl=`<div class="tl"><div>${corridor.map((s,i)=>{
+        const posMin=(a<b?0:span)-dirSign*m;
+        const stMin=cSlice[i];
+        const passed=dirSign>0?stMin<posMin:stMin>posMin;
+        const isOrg=s[1]===fromId;
+        const segHere=(()=>{if(i>=corridor.length-1)return false;const lo2=Math.min(cSlice[i],cSlice[i+1]),hi2=Math.max(cSlice[i],cSlice[i+1]);return posMin>lo2&&posMin<=hi2})();
+        let conn="";
+        if(i<corridor.length-1){
+          conn=`<div class="tl-conn" style="min-height:${segHere?28:14}px">
+            <div class="tl-dotcol"><span style="width:2px;border-radius:2px;background:${passed?L.color:"#E0D8D7"}"></span></div>
+            ${segHere?`<div class="tl-here"><span class="dot" style="width:11px;height:11px;background:var(--amber);border:2px solid #fff;box-shadow:0 0 0 2px var(--amber)"></span><b>TRAIN ≈ HERE (from arrival est.)</b></div>`:""}
+          </div>`;
+        }
+        return `<div class="tl-row">
+          <div class="tl-dotcol"><span style="width:${isOrg?12:9}px;height:${isOrg?12:9}px;border-radius:99px;background:${passed?L.color:"#fff"};border:2px solid ${passed?L.color:"#C7BCBA"}"></span></div>
+          <div class="tl-name">
+            <span style="font-size:13.5px;font-weight:${isOrg?800:500}">${esc(s[0])}${isOrg?" · you board here":""}</span>
+            <span style="font-family:var(--mono);font-size:13px;color:var(--sub)">≈${fmt12(depMin+dirSign*(stMin-(a<b?0:span)))}</span>
+          </div>
+        </div>${conn}`;
+      }).join("")}</div>
+      <div style="font-size:10px;color:var(--sub);margin-top:8px">Positions &amp; times estimated from the live arrival prediction and typical run times.</div></div>`;
+    }
+    return `<div class="trip ${open?"open":idx===0?"next":""}" data-action="open" data-id="${idx}" role="button" tabindex="0">
+      <div class="row" style="align-items:flex-start">
+        <div style="display:flex;align-items:center;gap:13px">
+          <div><div class="t-time">${m<1?"Now":m+"<small>min</small>"}</div><div class="t-sub">at ${esc(nameOf(fromId))}</div></div>
+          <div style="color:var(--line);font-size:15px">→</div>
+          <div><div class="t-time" style="color:var(--red-dk)">≈${fmt12(arrMin)}<small>${ampm(arrMin)}</small></div><div class="t-sub">arr ${esc(nameOf(toId))}</div></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span class="chip" style="background:${idx===0?"var(--amber)":"#EEE7E6"};color:${idx===0?"#1A1405":"var(--sub)"}">${idx===0?"NEXT":"FOLLOWING"}</span>
+          <span class="caret ${open?"r":""}">▸</span>
+        </div>
+      </div>
+      <div class="t-foot">
+        <span style="color:var(--sub)">${esc(L.name)} · to ${esc(info.term)}</span>
+        <span class="pos" style="color:var(--red-dk)">≈${tmin} min ride</span>
+      </div>
+      ${tl}
+    </div>`;
+  }).join("");
+
+  const stnOptions=sel=>L.st.map(s=>`<option value="${s[1]}" ${s[1]===sel?"selected":""}>${esc(s[0])}</option>`).join("");
+
+  app.innerHTML=`
+    <div class="board" style="--lineColor:${L.color}">
+      <div class="row">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="ttcbadge">TTC</span>
+          <select class="dark lineSel" data-action="line">
+            ${Object.keys(LINES).map(lc=>`<option value="${lc}" ${lc===CFG.line?"selected":""}>${esc(LINES[lc].name).toUpperCase()}</option>`).join("")}
+          </select>
+        </div>
+        <div class="live" style="color:${pillColor}"><span class="dot" style="background:${pillColor}"></span>${pill}</div>
+      </div>
+
+      <div class="routebar">
+        <div class="fld"><label>HOME STATION</label><select class="dark stnSel" data-action="home">${stnOptions(CFG.home)}</select></div>
+        <div class="fld"><label>DESTINATION</label><select class="dark stnSel" data-action="dest">${stnOptions(CFG.dest)}</select></div>
+      </div>
+
+      <div class="row" style="margin-top:13px;align-items:baseline">
+        <div><div class="eyebrow">${date}</div><div class="clock">${clock}</div></div>
+        <div style="text-align:right"><div class="eyebrow">DIRECTION</div><div class="dir">${esc(nameOf(fromId))} → ${esc(nameOf(toId))}</div></div>
+      </div>
+      <div class="hero">${heroHtml}</div>
+      ${stripHtml}
+    </div>
+
+    <div class="tabs">
+      <button class="${mode==="OUT"?"tab-on":"tab-off"}" data-action="tab" data-mode="OUT">→ To ${esc(nameOf(CFG.dest))}</button>
+      <button class="${mode==="BACK"?"tab-on":"tab-off"}" data-action="tab" data-mode="BACK">→ To ${esc(nameOf(CFG.home))}</button>
+    </div>
+
+    <div class="list">
+      <div class="listhead">
+        <span class="l">NEXT TRAINS · ${esc(nameOf(fromId)).toUpperCase()}</span>
+        <span class="r">${LIVE.ok?"updates every 20s · tap to track":""}</span>
+      </div>
+      ${!LIVE.ok?`<div class="notice">${esc(headwayNote())}<br><button class="pastbtn" data-action="retry" style="margin-top:8px">Retry live feed</button></div>`:""}
+      ${LIVE.ok&&!mins.length?`<div class="notice">No predictions in this direction right now — the platform display may also be blank. Trains typically every few minutes.</div>`:""}
+      ${rows}
+    </div>
+
+    <div class="footer">
+      <a class="gtbtn" href="https://www.ttc.ca/ttcapi/routedetail/get?id=${CFG.line==="1"?"1":CFG.line==="2"?"2":"4"}" style="display:none"></a>
+      <a class="gtbtn" href="https://www.ttc.ca" target="_blank" rel="noreferrer">Service alerts on ttc.ca ↗</a>
+      <p class="disclaimer">Your line, home station &amp; destination are saved on this device and restored every launch. Live next-train times from the TTC's Next Train Arrival System (NTAS) every 20s. Arrival times at your destination are estimates based on typical run times (≈2 min/station). The subway has no public per-train timetable — service is frequency-based.</p>
+    </div>`;
+}
+
+// ════════ events ════════
+app.addEventListener("change",e=>{
+  const el=e.target.closest("[data-action]");
+  if(!el)return;
+  const aV=el.dataset.action;
+  if(aV==="line"){CFG.line=el.value;ensureCfgValid();saveCfg();S.openId=null;S.override=null;LIVE.ok=false;LIVE.err="connecting…";render();refreshLive()}
+  else if(aV==="home"){const v=+el.value;if(v===CFG.dest)CFG.dest=CFG.home;CFG.home=v;saveCfg();S.openId=null;render();refreshLive()}
+  else if(aV==="dest"){const v=+el.value;if(v===CFG.home)CFG.home=CFG.dest;CFG.dest=v;saveCfg();S.openId=null;render();refreshLive()}
+});
+app.addEventListener("click",e=>{
+  const el=e.target.closest("[data-action]");
+  if(!el||el.tagName==="SELECT")return;
+  const aV=el.dataset.action;
+  if(aV==="tab"){const m=el.dataset.mode;const d=new Date();const nw=d.getHours()*60+d.getMinutes();const auto=nw<720?"OUT":"BACK";S.override=m===auto?null:m;S.openId=null;render();refreshLive();return}
+  else if(aV==="open"){const id=+el.dataset.id;S.openId=S.openId===id?null:id}
+  else if(aV==="retry"){LIVE.err="connecting…";render();refreshLive();return}
+  render();
+});
+app.addEventListener("keydown",e=>{
+  if((e.key==="Enter"||e.key===" ")&&e.target.dataset&&e.target.dataset.action==="open"){e.preventDefault();e.target.click()}
+});
+
+render();
+setInterval(render,1000);
+refreshLive();
+setInterval(refreshLive,20000);
+window.addEventListener("online",refreshLive);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshLive()});
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+}
+</script>
+</body>
+</html>
